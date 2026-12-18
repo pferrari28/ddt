@@ -37,6 +37,8 @@ button,input,select,textarea{font-family:inherit;}
 .side-foot .err{color:#FF9A9F;font-weight:600;} .side-foot .live{color:#7BE0A4;font-weight:600;}
 .side-foot button{background:none;border:1px solid #4A5A69;color:#DCE3EA;padding:7px 14px;font-size:.8rem;border-radius:6px;font-weight:500;cursor:pointer;}
 .side-foot button:hover{border-color:var(--amber);color:var(--amber);}
+.portale-link{color:#DCE3EA;font-size:.8rem;text-decoration:none;border:1px solid #4A5A69;border-radius:6px;padding:7px 14px;text-align:center;font-weight:500;}
+.portale-link:hover{border-color:var(--amber);color:var(--amber);}
 .main{flex:1;min-width:0;padding:26px 32px 60px;}
 .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px;flex-wrap:wrap;}
 .page-head h2{margin:0;font-size:1.6rem;font-weight:600;}
@@ -193,6 +195,7 @@ body:not(.nonadm) .solo-sped{display:none}
     <div class="side-foot">
       <div id="stato">Non connesso</div>
       <div id="utente"></div>
+      <a class="portale-link" href="../portale/">← Portale</a>
       <button id="btn-aggiorna">↻ Aggiorna dati</button>
       <button id="btn-esci">Esci</button>
     </div>
