@@ -615,9 +615,16 @@ function prodDaTesto(t){                       // «dic/24», «DIC24», «DIC-2
   const m = new RegExp('(?:^|[^A-Z])(' + MESI_RX + ')[A-Z]*\\s*[\\/\\-.\\s]?\\s*(\\d{4}|\\d{2})(?!\\d)').exec(normD(t));
   return m ? m[1] + '-' + m[2].slice(-2) : null;
 }
-function matrDaTesto(t){                       // «MATR BS634», «MAT BS 634», «MATR. MN 460», «MATR 1737» -> «BS634»
-  const m = /(?:^|[^A-Z])MAT(?:R|RICOLA)?\.?\s*([A-Z]{1,3}\s?\d{1,5}|\d{1,5})(?!\d)/.exec(normD(t));
-  return m ? m[1].replace(/\s+/g, '') : null;
+let PREFISSI_MATR = new Set();   // sigle delle matricole presenti nel registro lotti (BS, PC, CR, MN…)
+function matrDaTesto(t){                       // «MATR BS634», «MAT BS 634», «MATR. MN 460», «MATR 1737» -> «BS634»; senza MAT: «BS 634», «PC509» se la sigla è nel registro
+  const T = normD(t);
+  let m = /(?:^|[^A-Z])MAT(?:R|RICOLA)?\.?\s*([A-Z]{1,3}\s?\d{1,5}|\d{1,5})(?!\d)/.exec(T);
+  if (m) return m[1].replace(/\s+/g, '');
+  if (PREFISSI_MATR.size) {
+    const re = /(?:^|[^A-Z0-9])([A-Z]{2,3})\s?(\d{3,5})(?![0-9A-Z])/g;
+    while ((m = re.exec(T))) if (PREFISSI_MATR.has(m[1])) return m[1] + m[2];
+  }
+  return null;
 }
 async function caricaLottiMP(){
   try {
@@ -629,6 +636,7 @@ async function caricaLottiMP(){
       if ((r.data || []).length < 1000) break;
     }
     LOTTI_MP = set; LOTTI_LOT = lot;
+    PREFISSI_MATR = new Set([...set].map(k => (/^[A-Z]{2,3}/.exec(k) || [])[0]).filter(Boolean));
   } catch (e) { LOTTI_MP = null; }
 }
 function righeSenzaRegistro(d){                // forme intere con matricola e produzione scritte ma assenti dal registro lotti
