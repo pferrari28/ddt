@@ -608,6 +608,7 @@ function controlloMediaRiga(desc, kg){         // null se non valutabile o nel r
   return media < min || media > max ? { media, forme, m, min, max } : null;
 }
 // ---------- controllo matricola + produzione delle forme intere con il registro lotti (tabella lotti) ----------
+let LOTTI_LOT = new Map();   // lotto → [{matr, prod, matrRaw, prodRaw}] dal registro lotti
 let LOTTI_MP = null;   // Set di «MATRICOLA|MMM-AA» presenti nel registro lotti; null = non caricato (nessun avviso)
 const MESI_RX = 'GEN|FEB|MAR|APR|MAG|GIU|LUG|AGO|SET|OTT|NOV|DIC';
 function prodDaTesto(t){                       // «dic/24», «DIC24», «DIC-24», «dic 2024» -> «DIC-24»
@@ -620,14 +621,14 @@ function matrDaTesto(t){                       // «MATR BS634», «MAT BS 634»
 }
 async function caricaLottiMP(){
   try {
-    const set = new Set();
+    const set = new Set(), lot = new Map();
     for (let da = 0; ; da += 1000) {
-      const r = await sb.from('lotti').select('matricola,produzione').range(da, da + 999);
+      const r = await sb.from('lotti').select('matricola,produzione,lotto_trentin').range(da, da + 999);
       if (r.error) { LOTTI_MP = null; return; }
-      (r.data || []).forEach(x => { const mt = String(x.matricola || '').toUpperCase().replace(/[\s.]+/g, ''), pr = prodDaTesto(x.produzione) || ''; if (mt && pr) set.add(mt + '|' + pr); });
+      (r.data || []).forEach(x => { const lt = String(x.lotto_trentin || '').toUpperCase().replace(/\s+/g, ''), mt0 = String(x.matricola || '').toUpperCase().replace(/[\s.]+/g, ''), pr0 = prodDaTesto(x.produzione) || ''; if (lt && mt0 && pr0) { if (!lot.has(lt)) lot.set(lt, []); lot.get(lt).push({ matr: mt0, prod: pr0, matrRaw: x.matricola, prodRaw: x.produzione }); } const mt = String(x.matricola || '').toUpperCase().replace(/[\s.]+/g, ''), pr = prodDaTesto(x.produzione) || ''; if (mt && pr) set.add(mt + '|' + pr); });
       if ((r.data || []).length < 1000) break;
     }
-    LOTTI_MP = set;
+    LOTTI_MP = set; LOTTI_LOT = lot;
   } catch (e) { LOTTI_MP = null; }
 }
 function righeSenzaRegistro(d){                // forme intere con matricola e produzione scritte ma assenti dal registro lotti
@@ -636,11 +637,14 @@ function righeSenzaRegistro(d){                // forme intere con matricola e p
   (d.righe || []).forEach((r, i) => {
     if (!(formeDaDesc(r.desc) > 0)) return;
     const matr = matrDaTesto(r.desc), prod = prodDaTesto(r.desc);
-    if (matr && prod && !LOTTI_MP.has(matr + '|' + prod)) out.push({ i, matr, prod });
+    if (!matr || !prod) return;
+    const lt = String(r.lotto || '').toUpperCase().replace(/\s+/g, ''), reg = LOTTI_LOT.get(lt);   // se il lotto è nel registro, matricola e produzione devono essere quelle di quel lotto
+    if (reg) { if (!reg.some(x => x.matr === matr && x.prod === prod)) out.push({ i, matr, prod, lotto: r.lotto, atteso: reg[0] }); }
+    else if (!LOTTI_MP.has(matr + '|' + prod)) out.push({ i, matr, prod });
   });
   return out;
 }
-const testoReg = g => `matricola ${g.matr} / produzione ${g.prod} non trovate insieme nel registro lotti`;
+const testoReg = g => g.atteso ? `il lotto ${String(g.lotto).trim()} nel registro lotti è matricola ${g.atteso.matrRaw} / produzione ${g.atteso.prodRaw}, scritto invece ${g.matr} / ${g.prod}` : `matricola ${g.matr} / produzione ${g.prod} non trovate insieme nel registro lotti`;
 const fmtKgF = n => fmtIT(n, 2, 2);
 function righeFuoriMedia(d){
   const out = [];
