@@ -297,3 +297,7 @@ end $$;
 grant execute on function public.ddt_ok(), public.ddt_is_admin(),
   public.ddt_emetti(jsonb), public.ddt_modifica(uuid, jsonb), public.ddt_annulla(uuid, boolean),
   public.ddt_imposta_ultimo(int, int), public.ddt_imposta_copie(int), public.ddt_elimina(uuid) to authenticated;
+
+-- Elenco codici/matricole dei dati produttivi leggibile dal programma DDT (controllo matricola senza MAT/MATR)
+drop policy if exists dp_codici_lettura_ddt on public.dp_codici;
+create policy dp_codici_lettura_ddt on public.dp_codici for select to authenticated using (public.ddt_ok());
