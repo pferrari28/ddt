@@ -607,6 +607,40 @@ function controlloMediaRiga(desc, kg){         // null se non valutabile o nel r
   const media = Math.round(kg / forme * 100) / 100, min = Number(m.kg_min), max = Number(m.kg_max);
   return media < min || media > max ? { media, forme, m, min, max } : null;
 }
+// ---------- controllo matricola + produzione delle forme intere con il registro lotti (tabella lotti) ----------
+let LOTTI_MP = null;   // Set di «MATRICOLA|MMM-AA» presenti nel registro lotti; null = non caricato (nessun avviso)
+const MESI_RX = 'GEN|FEB|MAR|APR|MAG|GIU|LUG|AGO|SET|OTT|NOV|DIC';
+function prodDaTesto(t){                       // «dic/24», «DIC24», «DIC-24», «dic 2024» -> «DIC-24»
+  const m = new RegExp('(?:^|[^A-Z])(' + MESI_RX + ')[A-Z]*\\s*[\\/\\-.\\s]?\\s*(\\d{4}|\\d{2})(?!\\d)').exec(normD(t));
+  return m ? m[1] + '-' + m[2].slice(-2) : null;
+}
+function matrDaTesto(t){                       // «MATR BS634», «MAT BS 634», «MATR. MN 460», «MATR 1737» -> «BS634»
+  const m = /(?:^|[^A-Z])MAT(?:R|RICOLA)?\.?\s*([A-Z]{1,3}\s?\d{1,5}|\d{1,5})(?!\d)/.exec(normD(t));
+  return m ? m[1].replace(/\s+/g, '') : null;
+}
+async function caricaLottiMP(){
+  try {
+    const set = new Set();
+    for (let da = 0; ; da += 1000) {
+      const r = await sb.from('lotti').select('matricola,produzione').range(da, da + 999);
+      if (r.error) { LOTTI_MP = null; return; }
+      (r.data || []).forEach(x => { const mt = String(x.matricola || '').toUpperCase().replace(/[\s.]+/g, ''), pr = prodDaTesto(x.produzione) || ''; if (mt && pr) set.add(mt + '|' + pr); });
+      if ((r.data || []).length < 1000) break;
+    }
+    LOTTI_MP = set;
+  } catch (e) { LOTTI_MP = null; }
+}
+function righeSenzaRegistro(d){                // forme intere con matricola e produzione scritte ma assenti dal registro lotti
+  const out = [];
+  if (!LOTTI_MP || !LOTTI_MP.size || d.sfr) return out;
+  (d.righe || []).forEach((r, i) => {
+    if (!(formeDaDesc(r.desc) > 0)) return;
+    const matr = matrDaTesto(r.desc), prod = prodDaTesto(r.desc);
+    if (matr && prod && !LOTTI_MP.has(matr + '|' + prod)) out.push({ i, matr, prod });
+  });
+  return out;
+}
+const testoReg = g => `matricola ${g.matr} / produzione ${g.prod} non trovate insieme nel registro lotti`;
 const fmtKgF = n => fmtIT(n, 2, 2);
 function righeFuoriMedia(d){
   const out = [];
@@ -625,13 +659,17 @@ function evidenziaRigaSel(vaiLi){
 function evidenziaMedie(){
   if (!DOC) return;
   const fuori = righeFuoriMedia(DOC), set = new Map(fuori.map(f => [String(f.i), f]));
+  const senza = righeSenzaRegistro(DOC), setReg = new Map(senza.map(g => [String(g.i), g]));
   SHEET.querySelectorAll('[data-k^="righe."]').forEach(el => {
-    const m = /^righe\.(\d+)\.(desc|kg)$/.exec(el.dataset.k); if (!m) return;
-    const f = set.get(m[1]); el.classList.toggle('mfuori', !!f); if (f) el.title = testoMedia(f); else el.removeAttribute('title');
+    const m = /^righe\.(\d+)\.(desc|kg|lotto)$/.exec(el.dataset.k); if (!m) return;
+    const f = m[2] === 'lotto' ? null : set.get(m[1]), g = m[2] === 'kg' ? null : setReg.get(m[1]);
+    el.classList.toggle('mfuori', !!f || !!g);
+    const tt = [f ? testoMedia(f) : '', g ? testoReg(g) : ''].filter(Boolean).join(' · ');
+    if (tt) el.title = tt; else el.removeAttribute('title');
   });
   const av = $('medie-avviso');
-  av.hidden = !fuori.length;
-  av.innerHTML = fuori.map(f => `⚠️ <b>Riga ${f.i + 1}</b>: ${testoMedia(f)} · ${esc(f.m.nome)}`).join('<br>');
+  av.hidden = !fuori.length && !senza.length;
+  av.innerHTML = fuori.map(f => `⚠️ <b>Riga ${f.i + 1}</b>: ${testoMedia(f)} · ${esc(f.m.nome)}`).concat(senza.map(g => `⚠️ <b>Riga ${g.i + 1}</b>: ${testoReg(g)}`)).join('<br>');
 }
 function paintSheet(){
   $('sheet-edit').innerHTML = sheetHTML(DOC, 'edit', DOC.edit_id ? { numero: DOC.edit_num, ritiro_data: DOC.ritiro_data, ritiro_ora: DOC.ritiro_ora } : undefined);
@@ -983,10 +1021,10 @@ async function salvaEStampa(stampa){
   if (!haMerce(d)) { toast('Il DDT non ha nessuna riga: scrivi almeno una quantità o una descrizione.', true); return; }
   for (const r of d.righe) { const n = kgRiga(r); if (Number.isNaN(n)) { toast('C\'è una quantità non valida: «' + r.kg + '»', true); return; } }
   // peso medio per forma fuori intervallo: avviso, si può stampare comunque
-  const fuoriMedia = righeFuoriMedia(d);
-  if (fuoriMedia.length) {
+  const fuoriMedia = righeFuoriMedia(d), senzaReg = righeSenzaRegistro(d);
+  if (fuoriMedia.length || senzaReg.length) {
     const vai = await new Promise(res => {
-      openModal(`<h2>⚠️ Peso medio fuori intervallo</h2><p style="line-height:1.55">${fuoriMedia.map(f => `<b>Riga ${f.i + 1}</b> (${esc(String(d.righe[f.i].desc || '').trim())}): <b>${fmtKgF(f.media)} kg</b> per forma con ${f.forme} forme, previsto ${fmtKgF(f.min)} – ${fmtKgF(f.max)} kg (${esc(f.m.nome)})`).join('<br><br>')}</p><p class="hint">Controlla le forme e i kg scritti.</p>
+      openModal(`<h2>⚠️ Controlla le righe</h2><p style="line-height:1.55">${fuoriMedia.map(f => `<b>Riga ${f.i + 1}</b> (${esc(String(d.righe[f.i].desc || '').trim())}): <b>${fmtKgF(f.media)} kg</b> per forma con ${f.forme} forme, previsto ${fmtKgF(f.min)} – ${fmtKgF(f.max)} kg (${esc(f.m.nome)})`).concat(senzaReg.map(g => `<b>Riga ${g.i + 1}</b> (${esc(String(d.righe[g.i].desc || '').trim())}): ${esc(testoReg(g))}`)).join('<br><br>')}</p><p class="hint">Controlla le forme, i kg, la matricola e la produzione scritti.</p>
         <div class="acts"><button class="btn sec" id="q-corr">Torna a correggere</button><button class="btn" id="q-comq">Stampa comunque</button></div>`);
       $('q-corr').onclick = () => { closeModal(); res(false); }; $('q-comq').onclick = () => { closeModal(); res(true); };
     });
@@ -1644,7 +1682,7 @@ async function loadData(manuale){
     for (const r of [d, c, f]) if (r.error) throw r.error;
     DEST = d.data || []; CONT = {}; (c.data || []).forEach(x => CONT[x.anno] = x.ultimo);
     (f.data || []).forEach(x => { if (x.chiave === 'copie') CFG.copie = Number(x.valore) || 1; });
-    await caricaBolle(); await caricaSfridi(); await caricaBozze(); await caricaVT(); await caricaMedie();
+    await caricaBolle(); await caricaSfridi(); await caricaBozze(); await caricaVT(); await caricaMedie(); await caricaLottiMP();
     if (DOC && !DOC.sfr && !DOC.edit_id && !DOC.dest_id && !String(DOC.ced[0]).trim() && !DOC.righe.some(r => rigaUsata(DOC, r))) { DOC = docGenerico(); paintSheet(); }
     statoOra();
     paintDestSelect(); paintAnni(); paintRubrica(); paintVT(); paintRegistro(); paintMerce(); paintNextNum(); $('im-copie').value = CFG.copie;
@@ -1687,7 +1725,7 @@ async function sincronizza(manuale){
     if (manuale) {   // col tasto si rileggono anche rubrica, vettori e targhe (elenchi piccoli)
       const d = await sb.from('ddt_destinatari').select('*').order('nome');
       if (!d.error) { DEST = d.data || []; const sel = $('sel-dest').value; paintDestSelect(); paintRubrica(); if (sel) $('sel-dest').value = sel; }
-      await caricaVT(); await caricaMedie(); paintVT();
+      await caricaVT(); await caricaMedie(); await caricaLottiMP(); paintVT();
       toast(cambiato ? 'Dati aggiornati' : 'Già tutto aggiornato');
     }
     statoOra();
