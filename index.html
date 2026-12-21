@@ -615,6 +615,7 @@ function prodDaTesto(t){                       // «dic/24», «DIC24», «DIC-2
   const m = new RegExp('(?:^|[^A-Z])(' + MESI_RX + ')[A-Z]*\\s*[\\/\\-.\\s]?\\s*(\\d{4}|\\d{2})(?!\\d)').exec(normD(t));
   return m ? m[1] + '-' + m[2].slice(-2) : null;
 }
+let NUM_MATR = new Set();       // matricole solo numeriche note (Parmigiano), da dati produttivi e registro lotti
 let PREFISSI_MATR = new Set();   // sigle delle matricole presenti nel registro lotti (BS, PC, CR, MN…)
 function matrDaTesto(t){                       // «MATR BS634», «MAT BS 634», «MATR. MN 460», «MATR 1737» -> «BS634»; senza MAT: «BS 634», «PC509» se la sigla è nel registro
   const T = normD(t);
@@ -623,6 +624,10 @@ function matrDaTesto(t){                       // «MATR BS634», «MAT BS 634»
   if (PREFISSI_MATR.size) {
     const re = /(?:^|[^A-Z0-9])([A-Z]{2,3})\s?(\d{3,5})(?![0-9A-Z])/g;
     while ((m = re.exec(T))) if (PREFISSI_MATR.has(m[1])) return m[1] + m[2];
+  }
+  if (NUM_MATR.size) {                         // numerica senza MAT: solo se è nell'elenco codici ed è scritta subito prima della produzione («1737 DIC/24»)
+    m = new RegExp('(?:^|[^A-Z0-9/])(\\d{3,4})\\s+(?:' + MESI_RX + ')[A-Z]*\\s*[\\/\\-.\\s]?\\s*(?:\\d{4}|\\d{2})(?!\\d)').exec(T);
+    if (m && NUM_MATR.has(m[1])) return m[1];
   }
   return null;
 }
@@ -636,7 +641,11 @@ async function caricaLottiMP(){
       if ((r.data || []).length < 1000) break;
     }
     LOTTI_MP = set; LOTTI_LOT = lot;
-    PREFISSI_MATR = new Set([...set].map(k => (/^[A-Z]{2,3}/.exec(k) || [])[0]).filter(Boolean));
+    let codici = [];
+    try { const rc = await sb.from('dp_codici').select('matricola'); if (!rc.error) codici = (rc.data || []).map(x => String(x.matricola || '').toUpperCase().replace(/[\s.]+/g, '')).filter(Boolean); } catch (e) {}   // elenco codici articolo dei dati produttivi (Reggiano e Padano)
+    const tutte = [...set].map(k => k.split('|')[0]).concat(codici);
+    PREFISSI_MATR = new Set(tutte.map(k => (/^[A-Z]{2,3}(?=\d)/.exec(k) || [])[0]).filter(Boolean));
+    NUM_MATR = new Set(tutte.filter(k => /^\d{3,4}$/.test(k)));
   } catch (e) { LOTTI_MP = null; }
 }
 function righeSenzaRegistro(d){                // forme intere con matricola e produzione scritte ma assenti dal registro lotti
