@@ -636,7 +636,7 @@ async function caricaLottiMP(){
     const set = new Set(), lot = new Map();
     for (let da = 0; ; da += 1000) {
       const r = await sb.from('lotti').select('matricola,produzione,lotto_trentin').range(da, da + 999);
-      if (r.error) { LOTTI_MP = null; return; }
+      if (r.error) { LOTTI_MP = null; LOTTI_LOT = new Map(); return; }
       (r.data || []).forEach(x => { const lt = String(x.lotto_trentin || '').toUpperCase().replace(/\s+/g, ''), mt0 = String(x.matricola || '').toUpperCase().replace(/[\s.]+/g, ''), pr0 = prodDaTesto(x.produzione) || ''; if (lt && mt0 && pr0) { if (!lot.has(lt)) lot.set(lt, []); lot.get(lt).push({ matr: mt0, prod: pr0, matrRaw: x.matricola, prodRaw: x.produzione }); } const mt = String(x.matricola || '').toUpperCase().replace(/[\s.]+/g, ''), pr = prodDaTesto(x.produzione) || ''; if (mt && pr) set.add(mt + '|' + pr); });
       if ((r.data || []).length < 1000) break;
     }
@@ -646,18 +646,18 @@ async function caricaLottiMP(){
     const tutte = [...set].map(k => k.split('|')[0]).concat(codici);
     PREFISSI_MATR = new Set(tutte.map(k => (/^[A-Z]{2,3}(?=\d)/.exec(k) || [])[0]).filter(Boolean));
     NUM_MATR = new Set(tutte.filter(k => /^\d{3,4}$/.test(k)));
-  } catch (e) { LOTTI_MP = null; }
+  } catch (e) { LOTTI_MP = null; LOTTI_LOT = new Map(); }
 }
 function righeSenzaRegistro(d){                // forme intere con matricola e produzione scritte ma assenti dal registro lotti
   const out = [];
-  if (!LOTTI_MP || !LOTTI_MP.size || d.sfr) return out;
+  if (!LOTTI_LOT || !LOTTI_LOT.size || d.sfr) return out;
   (d.righe || []).forEach((r, i) => {
     if (!(formeDaDesc(r.desc) > 0)) return;
     const matr = matrDaTesto(r.desc), prod = prodDaTesto(r.desc);
     if (!matr || !prod) return;
     const lt = String(r.lotto || '').toUpperCase().replace(/\s+/g, ''), reg = LOTTI_LOT.get(lt);   // se il lotto è nel registro, matricola e produzione devono essere quelle di quel lotto
     if (reg) { if (!reg.some(x => x.matr === matr && x.prod === prod)) out.push({ i, matr, prod, lotto: r.lotto, atteso: reg[0] }); }
-    else if (!LOTTI_MP.has(matr + '|' + prod)) out.push({ i, matr, prod });
+    // lotto non ancora nel registro (il registro elettronico è iniziato a novembre): nessun controllo
   });
   return out;
 }
