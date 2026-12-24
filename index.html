@@ -260,8 +260,8 @@ body:not(.nonadm) .solo-sped{display:none}
       <div class="bar">
         <div><label class="l">Anno</label><select class="f" id="rg-anno" style="width:100px"></select></div>
         <div class="grow"><label class="l">Cerca (numero, destinatario, descrizione, lotto)</label><input class="f" id="rg-q" placeholder="es. Cerea, 126, LOTTO..."></div>
-        <div><label class="l">Dal</label><input class="f" id="rg-da" placeholder="gg/mm/aa" inputmode="numeric" autocomplete="off" maxlength="10" style="width:112px" title="Scrivi la data come 241126, 24/11/26 o 24/11/2026"></div>
-        <div><label class="l">Al</label><input class="f" id="rg-a" placeholder="gg/mm/aa" inputmode="numeric" autocomplete="off" maxlength="10" style="width:112px" title="Scrivi la data come 241126, 24/11/26 o 24/11/2026"></div>
+        <div><label class="l">Dal</label><input class="f" id="rg-da" placeholder="gg/mm/aa" inputmode="numeric" autocomplete="off" maxlength="10" style="width:112px" title="Scrivi la data come 2212 (anno in corso), 241126, 24/11/26 o 24/11/2026"></div>
+        <div><label class="l">Al</label><input class="f" id="rg-a" placeholder="gg/mm/aa" inputmode="numeric" autocomplete="off" maxlength="10" style="width:112px" title="Scrivi la data come 2212 (anno in corso), 241126, 24/11/26 o 24/11/2026"></div>
         <div><label class="l">Stato</label><select class="f" id="rg-st"><option value="">Tutte</option><option value="ok">Valide</option><option value="ann">Annullate</option></select></div>
         <button class="btn sec" id="rg-azzera" title="Svuota ricerca, date e stato">✕ Azzera selezione</button>
       </div>
@@ -286,8 +286,8 @@ body:not(.nonadm) .solo-sped{display:none}
       <div class="bar">
         <div><label class="l">Anno</label><select class="f" id="mu-anno" style="width:100px"></select></div>
         <div class="grow"><label class="l">Cerca (descrizione, lotto, numero, kg, destinatario, destinazione)</label><input class="f" id="mu-q" placeholder="es. croste, 26P1234, 1440, rossi..."></div>
-        <div><label class="l">Dal</label><input class="f" id="mu-da" placeholder="gg/mm/aa" inputmode="numeric" autocomplete="off" maxlength="10" style="width:112px" title="Scrivi la data come 201126, 20/11/26 o 20/11/2026"></div>
-        <div><label class="l">Al</label><input class="f" id="mu-a" placeholder="gg/mm/aa" inputmode="numeric" autocomplete="off" maxlength="10" style="width:112px" title="Scrivi la data come 201126, 20/11/26 o 20/11/2026"></div>
+        <div><label class="l">Dal</label><input class="f" id="mu-da" placeholder="gg/mm/aa" inputmode="numeric" autocomplete="off" maxlength="10" style="width:112px" title="Scrivi la data come 2212 (anno in corso), 201126, 20/11/26 o 20/11/2026"></div>
+        <div><label class="l">Al</label><input class="f" id="mu-a" placeholder="gg/mm/aa" inputmode="numeric" autocomplete="off" maxlength="10" style="width:112px" title="Scrivi la data come 2212 (anno in corso), 201126, 20/11/26 o 20/11/2026"></div>
         <div class="adm-only" style="padding-bottom:9px"><label style="display:flex;gap:6px;align-items:center;font-size:.9rem"><input type="checkbox" id="mu-tolte"> Mostra anche le righe tolte</label></div>
         <div class="adm-only" style="padding-bottom:9px"><label style="display:flex;gap:6px;align-items:center;font-size:.9rem" title="Righe con kg per forma fuori dall'intervallo del registro lotti"><input type="checkbox" id="mu-anom"> Solo anomalie peso</label></div>
         <button class="btn sec adm-only" id="mu-togli-sel" disabled>Togli le selezionate</button>
@@ -1549,8 +1549,9 @@ function dataDaTesto(t){
   t = String(t || '').trim(); if (!t) return '';
   let g, m, a;
   const sep = /^(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{2}|\d{4})$/.exec(t), cifre = /^(\d{2})(\d{2})(\d{2}|\d{4})$/.exec(t);
-  const x = sep || cifre; if (!x) return null;
-  g = Number(x[1]); m = Number(x[2]); a = Number(x[3]); if (a < 100) a += 2000;
+  const corto = /^(\d{2})(\d{2})$/.exec(t) || /^(\d{1,2})[\/.\- ](\d{1,2})$/.exec(t);   // senza anno (2212, 22/12): anno in corso
+  const x = sep || cifre || corto; if (!x) return null;
+  g = Number(x[1]); m = Number(x[2]); a = x[3] === undefined ? new Date().getFullYear() : Number(x[3]); if (a < 100) a += 2000;
   const d = new Date(Date.UTC(a, m - 1, g)); if (d.getUTCFullYear() !== a || d.getUTCMonth() !== m - 1 || d.getUTCDate() !== g) return null;
   return `${a}-${String(m).padStart(2, '0')}-${String(g).padStart(2, '0')}`;
 }
